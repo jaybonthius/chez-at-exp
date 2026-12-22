@@ -1,0 +1,35 @@
+The at-expression grammar is adapted from Racket's scribble/reader
+(pkgs/at-exp-lib/scribble/reader.rkt in https://github.com/racket/racket),
+by eli and mflatt, by way of its Gerbil port, gerbil-at-exp. The cases in
+tests/cases.ss come from the Scribble reader tests
+(scribble-test/tests/scribble/reader.rkt in https://github.com/racket/scribble),
+and those in tests/examples.ss from its documentation
+(scribble-doc/scribblings/scribble/reader.scrbl).
+
+Racket is distributed under the Apache 2.0 and MIT licenses, at the user's
+choice; this is its MIT license:
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
