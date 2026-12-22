@@ -8,7 +8,8 @@
   (sealed #t)
   (fields start end column))
 
-;; Keeps the text on the two sides of @|...| apart, even when it is empty.
+;; Racket does not merge the strings on the two sides of @|...|, even when it
+;; is empty.
 (define-record-type barrier
   (nongenerative)
   (sealed #t))
@@ -21,9 +22,12 @@
 
 (define (add-datum items x start end)
   (let ([datum (if (annotation? x) (annotation-stripped x) x)])
-    (if (string? datum)
-        (add-text items datum (if (annotation? x) (source-object-bfp (annotation-source x)) start) end)
-        (cons x items))))
+    (cond
+      [(not (string? datum)) (cons x items)]
+      [(annotation? x)
+       (let ([source (annotation-source x)] [merged? (and (pair? items) (text? (car items)))])
+         (add-text items datum (source-object-bfp source) (if merged? end (source-object-efp source))))]
+      [else (add-text items datum start end)])))
 
 (define (located-string r s start end)
   (let ([sfd (reader-sfd r)])

@@ -16,6 +16,15 @@
              (set-port-position! port start)
              found?))))
 
+;; Peeking may refill a file port's buffer, after which Chez cannot unread the
+;; character before it.
+(define (peek-second port)
+  (let ([start (port-position port)])
+    (read-char port)
+    (let ([c (peek-char port)])
+      (set-port-position! port start)
+      c)))
+
 (define (blank? c)
   (and (memv c '(#\space #\tab)) #t))
 
@@ -24,7 +33,6 @@
     (read-char port)
     (skip-blanks port)))
 
-;; Blanks before a line ending belong to it.
 (define (skip-line-end? port)
   (let ([start (port-position port)])
     (skip-blanks port)
@@ -49,25 +57,27 @@
         [(blank? c) (read-char port) (loop (next-column column c))]
         [else column]))))
 
-;; Chez ports do not count columns, so the line is read again. A character is
-;; at least one column wide, so limit characters back are enough; reading the
-;; whole line for each body would take quadratic time on one long line.
+;; Chez ports do not count columns, so the line is read again, but only as far
+;; back as limit columns can reach: reading all of a long line for each body
+;; would take quadratic time. A file port's positions are bytes. A character
+;; takes at most four, and going back a multiple of four keeps to the two-byte
+;; units of UTF-16. The first character may still be cut, which a transcoder
+;; that raises refuses to decode, so the reading starts further back.
 (define (column-up-to port position limit)
-  (define (line-start s)
-    (let loop ([i (string-length s)])
-      (cond
-        [(fx= i 0) #f]
-        [(memv (string-ref s (fx- i 1)) '(#\newline #\return)) i]
-        [else (loop (fx- i 1))])))
-  (define (width s start)
-    (let loop ([i start] [column 0])
-      (if (fx= i (string-length s))
-          column
-          (loop (fx+ i 1) (next-column column (string-ref s i))))))
-  (let ([here (port-position port)] [from (max 0 (- position limit))])
+  (define (column-from from)
     (set-port-position! port from)
-    (let* ([s (get-string-n port (- position from))] [start (line-start s)])
-      (set-port-position! port here)
-      (if (or start (= from 0))
-          (min limit (width s (or start 0)))
-          limit))))
+    (let loop ([column 0] [line-start? (= from 0)])
+      (if (< (port-position port) position)
+          (let ([c (read-char port)])
+            (if (memv c '(#\newline #\return))
+                (loop 0 #t)
+                (loop (next-column column c) line-start?)))
+          (if line-start? (min limit column) limit))))
+  (let* ([here (port-position port)]
+         [column (let try ([distance (* 4 limit)])
+                   (let ([from (max 0 (- position distance))])
+                     (or (guard (c [(and (i/o-decoding-error? c) (> from 0)) #f])
+                           (column-from from))
+                         (try (* 2 distance)))))])
+    (set-port-position! port here)
+    column))

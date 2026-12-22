@@ -7,6 +7,8 @@
       (lambda (char datum-readtable assemble)
         (define who 'make-at-syntax)
         (unless (char? char) (assertion-violationf who "~s is not a character" char))
+        (when (char-whitespace? char)
+          (assertion-violationf who "whitespace character ~s cannot start a form" char))
         (unless (procedure? datum-readtable)
           (assertion-violationf who "~s is not a procedure" datum-readtable))
         (unless (procedure? assemble)
@@ -14,6 +16,12 @@
         (new char datum-readtable assemble)))))
 
 (define (default-assemble command args body)
+  (define (check x)
+    (unless (or (not x) (list? x))
+      (assertion-violationf 'default-assemble "~s is not a list or #f" x)))
+  (check command)
+  (check args)
+  (check body)
   (append (or command '()) (or args '()) (or body '())))
 
 ;; In R6RS mode Chez rejects a symbol that ends at one of these.
@@ -41,6 +49,16 @@
 (define (check-readtable who x)
   (unless (readtable? x) (assertion-violationf who "~s is not a readtable" x)))
 
+(define (check-port who x)
+  (unless (and (input-port? x) (textual-port? x))
+    (assertion-violationf who "~s is not a textual input port" x))
+  (unless (and (port-has-port-position? x) (port-has-set-port-position!? x))
+    (assertion-violationf who "~s does not support port-position and set-port-position!" x)))
+
+(define (check-sfd who x)
+  (unless (or (not x) (source-file-descriptor? x))
+    (assertion-violationf who "~s is not a source-file descriptor or #f" x)))
+
 (define (at-syntax-readtable at-syntax readtable)
   (define who 'at-syntax-readtable)
   (check-at-syntax who at-syntax)
@@ -53,6 +71,8 @@
     [(at-syntax port sfd readtable)
      (define who 'at-read-inside)
      (check-at-syntax who at-syntax)
+     (check-port who port)
+     (check-sfd who sfd)
      (check-readtable who readtable)
      (let* ([g (at-syntax-grammar who at-syntax readtable)]
             [r (if sfd

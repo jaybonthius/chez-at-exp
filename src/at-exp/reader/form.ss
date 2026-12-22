@@ -33,6 +33,17 @@
       [else c]))
   (list->string (map mirror (reverse (string->list opening)))))
 
+(define (last-brace s)
+  (let loop ([i (fx- (string-length s) 1)])
+    (cond
+      [(fx< i 0) #f]
+      [(char=? (string-ref s i) #\}) i]
+      [else (loop (fx- i 1))])))
+
+(define (string-prefix? prefix s)
+  (let ([n (string-length prefix)])
+    (and (fx<= n (string-length s)) (string=? prefix (substring s 0 n)))))
+
 ;; reader-read-list takes no readtable, and reader-read applies the one it is
 ;; given to the outer datum and to those inside it, so the one handler of c
 ;; must tell the outer datum from the others.
@@ -47,19 +58,16 @@
        (reader-read r readtable)]))
   (reader-read r (readtable-extend-datum-start readtable c handle)))
 
-;; A top-level read resolves graph marks in the value it returns. Inside
-;; another datum that value may be pending, and then its elements are the
-;; ones the handler saw.
+;; A top-level read resolves graph marks in the annotation it returns. Inside
+;; another datum that annotation may be pending, and then its elements are the
+;; ones the handler saw; without annotations the marks are resolved in place.
 (define (read-sequence r readtable open close)
   (let* ([elements '()]
          [x (read-through r readtable open
               (lambda (r c start)
                 (set! elements (reader-read-list r close))
                 elements))])
-    (cond
-      [(annotation? x) (annotation-expression x)]
-      [(list? x) x]
-      [else elements])))
+    (if (annotation? x) (annotation-expression x) elements)))
 
 (define (read-arguments r g)
   (and (eqv? (peek-char (reader-port r)) #\[)
@@ -73,39 +81,63 @@
   (define prefix
     (if opening (substring opening 0 (fx- (string-length opening) 1)) ""))
   (define command (string-append prefix (string (grammar-char g))))
-  (define reversed-prefix (reverse (string->list prefix)))
-  (define (without-prefix chars)
-    (let loop ([chars chars] [prefix reversed-prefix])
-      (cond
-        [(null? prefix) chars]
-        [(and (pair? chars) (char=? (car chars) (car prefix))) (loop (cdr chars) (cdr prefix))]
-        [else #f])))
+  (define (reversed s) (reverse (string->list s)))
+  (define reversed-prefix (reversed prefix))
+  ;; A delimiter that holds a } has a closing that may begin inside an opening
+  ;; or a command, as }{| does in |}{|, and the one that begins first counts.
+  ;; A closing holds one }, so it can only begin at the last } of the other.
+  (define reversed-overlaps
+    (if closing
+        (fold-right
+          (lambda (token overlaps)
+            (let ([i (last-brace token)])
+              (if (and i (fx> i 0) (string-prefix? (substring token i (string-length token)) closing))
+                  (cons (reversed (substring token 0 i)) overlaps)
+                  overlaps)))
+          '()
+          (list command opening))
+        '()))
+  (define (without chars reversed-token)
+    (cond
+      [(null? reversed-token) chars]
+      [(and (pair? chars) (char=? (car chars) (car reversed-token)))
+       (without (cdr chars) (cdr reversed-token))]
+      [else #f]))
   ;; Each choice here avoids quadratic time. A blank that did not start a line
   ;; ending is not followed by one, so only the first of several is tried. A
   ;; prefix may be a long run of bars, and so may the text, so it is looked
   ;; for backwards from the character that ends an opening or a command.
   (define (read-run)
+    (define start (port-position port))
     (define (finish chars) (list->string (reverse chars)))
+    (define (finish-before chars)
+      (set-port-position! port start)
+      (get-string-n port (length chars)))
     (let loop ([chars (list (read-char port))])
       (let ([c (peek-char port)])
         (cond
           [(or (eof-object? c)
-               (and closing (looking-at? port closing))
                (and (not (blank? (car chars))) (looking-at-line-end? port)))
            (finish chars)]
+          [(and closing (looking-at? port closing))
+           (cond
+             [(exists (lambda (overlap) (without chars overlap)) reversed-overlaps) => finish-before]
+             [else (finish chars)])]
           [(and (or (and opening (char=? c #\{)) (char=? c (grammar-char g)))
-                (without-prefix chars))
-           => (lambda (chars)
-                (set-port-position! port (- (port-position port) (string-length prefix)))
-                (finish chars))]
+                (without chars reversed-prefix))
+           => finish-before]
           [else (loop (cons (read-char port) chars))]))))
   (define (read-markup items)
-    (let* ([start (port-position port)] [char (read-char port)])
-      (case (peek-char port)
-        [(#\|) (cons (make-barrier) (append (reverse (read-escape r g)) items))]
-        [(#\;) (skip-comment r g start) items]
+    (let ([start (port-position port)])
+      (case (peek-second port)
+        [(#\|)
+         (read-char port)
+         (cons (make-barrier) (append (reverse (read-escape r g)) items))]
+        [(#\;)
+         (read-char port)
+         (skip-comment r g start)
+         items]
         [else
-         (unread-char char port)
          (let ([x (reader-read r)])
            (add-datum items x start (port-position port)))])))
   (let loop ([depth 0] [items '()])
@@ -161,16 +193,15 @@
           prefixes))))
 
 (define (starts-token? port readtable)
-  (let* ([c (read-char port)] [next (peek-char port)])
-    (unread-char c port)
-    (case c
-      [(#\( #\[) #f]
-      [(#\#)
+  (case (peek-char port)
+    [(#\( #\[) #f]
+    [(#\#)
+     (let ([next (peek-second port)])
        (and (char? next)
             (not (readtable-dispatch-handler readtable next))
             (memv next (string->list "tTfFeEiIxXoObBdD\\%:"))
-            #t)]
-      [else #t])))
+            #t))]
+    [else #t]))
 
 ;; The command readtable governs the command itself, and the readtable in
 ;; effect around the form governs the datums inside it, so @(f |a b|) reads

@@ -143,6 +143,26 @@
       (make-reader (open-input-string "(define x @f{it\n@g|{s}|'s @h's})")
         (at-syntax-readtable at default-readtable) (read-mode r6rs)))))
 
+(test "a # handler in command position reads its datum as the code around does"
+  (define (reading c)
+    (readtable-extend-dispatch default-readtable c
+      (lambda (r c start) (list 'read (reader-read r)))))
+  (for-each
+    (lambda (c)
+      (check-equal? '(((read (ab)) "x"))
+        (read-code (format "@#~a(a|b|){x}" c) (at-syntax-readtable at (reading c)))))
+    '(#\t #\e #\%)))
+
+(test "a bar ends a primitive and a gensym in command position"
+  (check-equal? '((($primitive car) "x")) (read-code "@#%car|{x}|"))
+  (let ([form (car (read-code "@#:g|{x}|"))])
+    (check (gensym? (car form)))
+    (check-equal? '("g" "x") (list (symbol->string (car form)) (cadr form)))))
+
+(test "at-syntax? tells an at-syntax from other objects"
+  (check (at-syntax? at))
+  (check (not (at-syntax? default-readtable))))
+
 (test "datums read as Chez's reader reads them"
   (check-equal? '(foo { bar }) (read-code "@foo {bar}"))
   (let ([key (cadar (read-code "@foo[#:x y]"))])
@@ -157,6 +177,7 @@
       [(_ expression)
        (guard (c [(assertion-violation? c) (condition-who c)]) expression 'none)]))
   (check-equal? 'make-at-syntax (who (make-at-syntax "@" values default-assemble)))
+  (check-equal? 'make-at-syntax (who (make-at-syntax #\space values default-assemble)))
   (check-equal? 'make-at-syntax (who (make-at-syntax #\@ #t default-assemble)))
   (check-equal? 'make-at-syntax (who (make-at-syntax #\@ values #f)))
   (check-equal? 'at-syntax-readtable (who (at-syntax-readtable #\@ default-readtable)))
@@ -164,5 +185,13 @@
   (check-equal? 'at-syntax-readtable
     (who (at-syntax-readtable (make-at-syntax #\@ (lambda (rt) #f) default-assemble)
            default-readtable)))
+  (check-equal? 'default-assemble (who (default-assemble 'f '() '())))
+  (check-equal? 'default-assemble (who (default-assemble '(f) 1 '())))
+  (check-equal? 'default-assemble (who (default-assemble '(f) '(a) "x")))
+  (check-equal? 'at-read-inside (who (at-read-inside at "text" #f)))
+  (check-equal? 'at-read-inside (who (at-read-inside at (open-bytevector-input-port (bytevector)) #f)))
+  (check-equal? 'at-read-inside
+    (who (at-read-inside at (make-custom-textual-input-port "text" (lambda (s i n) 0) #f #f #f) #f)))
+  (check-equal? 'at-read-inside (who (at-read-inside at (open-input-string "") "text")))
   (check-equal? 'at-read-inside (who (at-read-inside #\@ (open-input-string "") #f)))
   (check-equal? 'at-read-inside (who (at-read-inside at (open-input-string "") #f #f))))

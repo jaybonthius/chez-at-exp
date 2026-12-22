@@ -131,7 +131,11 @@
   (define (same-node? mine racket)
     ;; Chez's reader gives the quote of an abbreviation no source.
     (define (same-range?)
-      (or (not (car mine))
+      (or (and (not (car mine))
+               (member (cadddr mine)
+                 '((symbol "quote") (symbol "quasiquote") (symbol "unquote")
+                   (symbol "unquote-splicing") (symbol "syntax") (symbol "quasisyntax")
+                   (symbol "unsyntax") (symbol "unsyntax-splicing"))))
           (and (eqv? (car mine) (car racket)) (eqv? (cadr mine) (cadr racket)))))
     (define (same-elements? mine racket)
       (cond

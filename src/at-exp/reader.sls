@@ -1,6 +1,7 @@
 (library (at-exp reader)
   (export
     make-at-syntax
+    at-syntax?
     default-assemble
     at-syntax-readtable
     at-read-inside)

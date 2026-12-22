@@ -30,7 +30,7 @@
 
 (define cases (read-file "tests/cases.ss"))
 
-(test "every case of the Scribble tests is present"
+(test "the Scribble tests' datum, inside and error cases are present"
   (check-equal? 202 (length cases)))
 
 (for-each

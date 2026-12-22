@@ -43,6 +43,11 @@
 (test "merged text spans the string escapes and comments between its ends"
   (check-equal? '((0 16 ((1 2 f) (3 15 "xyz w")))) (ranges (read-annotated "@f{x@\"yz\" @;{}w}"))))
 
+(test "a string from a nested escape spans its datum, until text joins it"
+  (check-equal? '((0 11 ((1 2 f) (6 9 "s")))) (ranges (read-annotated "@f{@@|\"s\"|}")))
+  (check-equal? '((0 12 ((1 2 f) (6 11 "sx")))) (ranges (read-annotated "@f{@@|\"s\"|x}")))
+  (check-equal? '((0 12 ((1 2 f) (3 11 "xs")))) (ranges (read-annotated "@f{x@@|\"s\"|}"))))
+
 (test "text around an escape and in balanced braces has its own range"
   (check-equal? '((0 2 "ab") (4 5 c) (6 7 1) (8 9 "d")) (ranges (read-inside-annotated "ab@|c 1|d")))
   (check-equal? '((0 9 ((1 2 f) (3 8 "a{b}c")))) (ranges (read-annotated "@f{a{b}c}"))))

@@ -34,6 +34,13 @@
   (code "@.5" 0.5)
   (code "@..." ...))
 
+("a bar ends a command that is a boolean, a number or a character"
+  (code "@#t|{a}| @#T|{a}| @#f|{a}| @#F|{a}|" (#t "a") (#t "a") (#f "a") (#f "a"))
+  (code "@#e1.5|{a}| @#E1.5|{a}| @#i1/2|{a}| @#I1/2|{a}|" (3/2 "a") (3/2 "a") (0.5 "a") (0.5 "a"))
+  (code "@#x1f|{a}| @#X1f|{a}| @#o17|{a}| @#O17|{a}|" (31 "a") (31 "a") (15 "a") (15 "a"))
+  (code "@#b11|{a}| @#B11|{a}| @#d11|{a}| @#D11|{a}|" (3 "a") (3 "a") (11 "a") (11 "a"))
+  (code "@#\\a|{b}|" (#\a "b")))
+
 ("a command may itself be an at-form"
   (code "@@foo{bar}" (foo "bar"))
   (code "@@foo{bar}{baz}" ((foo "bar") "baz"))
@@ -187,6 +194,13 @@
   (code "@f||{a}||" (f "a"))
   (code "@f|--{a}@|{b}--|" (f "a}@|{b")))
 
+("where a nested opening and a close overlap, the first to begin counts"
+  (code "@f|}{a}{|" (f "a"))
+  (code "@f|}{a|}{b}{|c}{|" (f "a|}{b}{|c"))
+  (code "@f|}!{a|}!{b}!{|c}!{|" (f "a|}!{b}!{|c"))
+  (code "@f|}{a||}{b}{|}{|" (f "a||}{b}{|"))
+  (error "@f|}{a|}{|" 0 10))
+
 ("a form in a body with punctuation needs the same punctuation"
   (code "@f|!!{@a |@b |!@c |!!@d{e}}!!|" (f "@a |@b |!@c " (d "e")))
   (code "@f|<<{|<<{a}>>| }>| }|}>>|" (f "|<<{a}>>| }>| }|")))
@@ -202,7 +216,9 @@
 
 ("a letter, digit or space does not make a delimiter"
   (code "@f|a|{b}" f a (b))
-  (code "@f| {b}|" f | {b}|))
+  (code "@f| {b}|" f | {b}|)
+  (code "@f{@g|\r{b}\r|}" (f g "|\r{b}\r|"))
+  (code "@f{@g|\f{b}\f|}" (f g "|\f{b}\f|")))
 
 ("bars around one expression in code are that expression"
   (code "@|foo|" foo)
@@ -338,6 +354,8 @@
 ("the opening column is that of the body in its line"
   (code "x\n  @f{a\n       b}" x (f "a" "\n" "  " "b"))
   (code "\t@f{a\n            b}" (f "a" "\n" " " "b"))
+  (code "x\r@f{a\n    b}" x (f "a" "\n" " " "b"))
+  (code "@f[1\t]{a\n  b\n   c}" (f 1 "a" "\n" "b" "\n" " " "c"))
   (code "@f{x @g{a\n         b}}" (f "x " (g "a" "\n" " " "b"))))
 
 ("each form has its own indentation"
