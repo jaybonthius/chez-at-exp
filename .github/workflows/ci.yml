@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: jaybonthius/chez-lang
-          ref: 43531d877a6e428c6160b4c849b758cb359157f6
+          ref: 59fa6b2bb79fddd8cfceb7cd80e61f7ee37e2672
           path: chez-lang
       - uses: jaybonthius/setup-chez-scheme@v1
       - run: make deps build
